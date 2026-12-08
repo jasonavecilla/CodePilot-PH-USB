@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodePilot PH — 100% Offline USB Web Dev Co-Pilot</title>
+  <style>
+    :root {
+      --bg-app: #090d16;
+      --bg-panel: #0f1623;
+      --bg-card: #141d2e;
+      --bg-hover: #1b273d;
+      --bg-input: #0a0f1a;
+      --border: #233047;
+      --border-strong: #324463;
+      --text-main: #e6edf7;
+      --text-muted: #8fa1bf;
+      --text-dim: #5e708f;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.15);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--bg-app); color: var(--text-main); font-family: var(--sans); font-size: 13px; overflow: hidden; }
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+    button { cursor: pointer; background: none; border: none; }
+    code, pre, .mono { font-family: var(--mono); }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #25344d; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #364b6e; }
+
+    /* Layout */
+    .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+    .topbar {
+      height: 46px; min-height: 46px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; letter-spacing: -0.01em; }
+    .brand-badge {
+      width: 26px; height: 26px; border-radius: 7px;
+      background: linear-gradient(135deg, #0284c7, #22c55e);
+      display: grid; place-items: center; color: #06101a; font-weight: 800; font-size: 12px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-muted);
+    }
+    .pill.offline { background: var(--green-soft); border-color: rgba(34, 197, 94, 0.35); color: #86efac; }
+    .pill.warn { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-main);
+      transition: background 0.14s, border-color 0.14s, transform 0.06s;
+    }
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-success { background: #15803d; border-color: #22c55e; color: #f0fdf4; }
+    .btn-success:hover { background: #166534; }
+    .btn-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn-sm { padding: 3px 8px; font-size: 11px; }
+
+    .workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+
+    /* Left Sidebar */
+    .sidebar {
+      width: 248px; min-width: 210px; max-width: 340px; background: var(--bg-panel);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .sidebar-header {
+      padding: 9px 10px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .sidebar-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .file-list { flex: 1; overflow-y: auto; padding: 6px; }
+    .file-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); cursor: pointer;
+    }
+    .file-item:hover { background: var(--bg-hover); color: var(--text-main); }
+    .file-item.active { background: var(--accent-soft); color: #7dd3fc; font-weight: 600; }
+    .file-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dirty-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); flex-shrink: 0; }
+    .err-badge {
+      font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 999px;
+      background: var(--red-soft); color: #fca5a5; flex-shrink: 0;
+    }
+    .sidebar-footer {
+      padding: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;
+      background: rgba(9, 13, 22, 0.45);
+    }
+
+    /* Center Column (Editor + Terminal) */
+    .center-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+    .editor-bar {
+      height: 36px; min-height: 36px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 10px; gap: 8px;
+    }
+    .editor-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .active-tab {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 5px;
+      background: var(--bg-card); border: 1px solid var(--border); font-size: 12px; font-weight: 600;
+    }
+    .editor-area { flex: 1; display: flex; min-height: 0; position: relative; background: var(--bg-input); }
+    .line-numbers {
+      width: 44px; padding: 12px 6px 12px 0; text-align: right; user-select: none;
+      font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--text-dim);
+      background: #080c14; border-right: 1px solid #182235; overflow: hidden;
+    }
+    .code-editor {
+      flex: 1; width: 100%; height: 100%; resize: none; border: none; outline: none;
+      background: transparent; color: #dbeafe; font-family: var(--mono); font-size: 12.5px;
+      line-height: 1.55; padding: 12px 14px; tab-size: 2; white-space: pre; overflow: auto;
+    }
+
+    /* Diff Panel */
+    .diff-box {
+      border-top: 1px solid var(--border); background: #0b101b; max-height: 210px; display: none; flex-direction: column;
+    }
+    .diff-box.open { display: flex; }
+    .diff-header {
+      padding: 6px 10px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700;
+    }
+    .diff-grid { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; overflow: auto; }
+    .diff-col { padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; overflow: auto; }
+    .diff-col.before { border-right: 1px solid var(--border); background: rgba(239, 68, 68, 0.04); }
+    .diff-col.after { background: rgba(34, 197, 94, 0.04); }
+
+    /* Terminal Dock */
+    .terminal-dock {
+      height: 225px; min-height: 130px; max-height: 45vh; background: #070b12;
+      border-top: 1px solid var(--border-strong); display: flex; flex-direction: column;
+    }
+    .term-header {
+      height: 34px; min-height: 34px; padding: 0 10px; background: var(--bg-panel);
+      border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .term-output {
+      flex: 1; overflow-y: auto; padding: 8px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+    }
+    .term-line { margin-bottom: 4px; word-break: break-word; white-space: pre-wrap; }
+    .term-cmd { color: #7dd3fc; font-weight: 600; }
+    .term-err { color: #fca5a5; background: rgba(239, 68, 68, 0.08); border-left: 2px solid var(--red); padding: 3px 7px; border-radius: 3px; }
+    .term-ok { color: #86efac; }
+    .term-info { color: var(--text-muted); }
+    .term-input-row {
+      display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+      border-top: 1px solid #182336; background: #090e17;
+    }
+    .term-prompt { color: var(--green); font-family: var(--mono); font-weight: 700; font-size: 12px; }
+    .term-input {
+      flex: 1; background: transparent; border: none; outline: none; color: var(--text-main);
+      font-family: var(--mono); font-size: 12px;
+    }
+
+    /* Right Co-Pilot Inspector */
+    .copilot-pane {
+      width: 410px; min-width: 320px; max-width: 520px; background: var(--bg-panel);
+      border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .copilot-tabs {
+      display: flex; border-bottom: 1px solid var(--border); background: #0b111c; overflow-x: auto;
+    }
+    .ctab {
+      flex: 1; min-width: 68px; padding: 8px 6px; font-size: 11px; font-weight: 700; color: var(--text-muted);
+      border-bottom: 2px solid transparent; text-align: center; white-space: nowrap;
+    }
+    .ctab:hover { color: var(--text-main); background: rgba(255,255,255,0.02); }
+    .ctab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--bg-panel); }
+    .copilot-body { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    }
+    .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .card-title { font-weight: 700; font-size: 12.5px; color: #f8fafc; }
+    .tag {
+      font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase;
+      background: var(--accent-soft); color: #7dd3fc; white-space: nowrap;
+    }
+    .tag.red { background: var(--red-soft); color: #fca5a5; }
+    .tag.green { background: var(--green-soft); color: #86efac; }
+    .tag.amber { background: var(--amber-soft); color: #fcd34d; }
+    .tag.purple { background: var(--purple-soft); color: #d8b4fe; }
+    .desc { font-size: 12px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
+    .code-box {
+      background: #070b12; border: 1px solid #1d2a3f; border-radius: 6px; padding: 8px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: #a7f3d0;
+      overflow-x: auto; white-space: pre; margin-bottom: 8px;
+    }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .field label { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    .input, .select, .textarea {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px;
+      padding: 6px 8px; font-size: 12px; color: var(--text-main); outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); }
+    .textarea { font-family: var(--mono); resize: vertical; min-height: 76px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(3, 7, 14, 0.78); display: none;
+      align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 620px; max-height: 85vh; background: var(--bg-panel);
+      border: 1px solid var(--border-strong); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 11px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;
+      font-weight: 700; font-size: 13.5px;
+    }
+    .modal-body { padding: 14px; overflow-y: auto; font-size: 12.5px; line-height: 1.55; color: var(--text-muted); }
+    .modal-body h4 { color: var(--text-main); margin: 10px 0 4px; font-size: 13px; }
+    .modal-body ul { padding-left: 18px; margin-bottom: 8px; }
+    .modal-foot {
+      padding: 10px 14px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px;
+      background: #0b111c;
+    }
+
+    .toast {
+      position: fixed; bottom: 16px; right: 16px; z-index: 200; background: #132238;
+      border: 1px solid #38bdf8; color: #f0f9ff; padding: 8px 13px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; opacity: 0; transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 980px) {
+      .workspace { flex-direction: column; overflow-y: auto; }
+      html, body { overflow: auto; height: auto; }
+      .sidebar, .copilot-pane { width: 100%; max-width: none; height: auto; max-height: 340px; border: none; border-bottom: 1px solid var(--border); }
+      .center-pane { min-height: 460px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="brand">
+        <div class="brand-badge">CP</div>
+        <span>CodePilot PH</span>
+      </div>
+      <span id="netStatusPill" class="pill offline"><span class="dot"></span>100% Offline Ready</span>
+      <span class="pill" id="activeRepoPill">repo: local-usb-project (main)</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <button class="btn btn-sm" onclick="openModal('pasteLogModal')">Paste CLI/VSCode Error</button>
+      <button class="btn btn-sm" onclick="exportBackupJson()">Backup .JSON</button>
+      <button class="btn btn-sm" onclick="document.getElementById('importBackupInput').click()">Restore .JSON</button>
+      <input type="file" id="importBackupInput" accept=".json,application/json" style="display:none" onchange="importBackupJson(event)" />
+      <button class="btn btn-sm btn-success" onclick="downloadPortableSelf()">Download USB (.html)</button>
+      <button class="btn btn-sm" onclick="openModal('usbGuideModal')">USB Guide</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Sidebar: Project Files -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Project Files</span>
+        <div style="display:flex;gap:4px;">
+          <button class="btn btn-sm" title="Pick local folder (File System Access API)" onclick="openLocalFolder()">Folder</button>
+          <button class="btn btn-sm" title="Load files from disk/USB" onclick="document.getElementById('multiFileInput').click()">+Files</button>
+          <button class="btn btn-sm btn-primary" title="Create new file" onclick="createNewFile()">+New</button>
+        </div>
+        <input type="file" id="multiFileInput" multiple style="display:none" onchange="handleFilesUpload(event)" />
+      </div>
+      <div id="fileList" class="file-list"></div>
+      <div class="sidebar-footer">
+        <button class="btn btn-sm btn-success" style="width:100%;justify-content:center;" onclick="saveCurrentFileToDisk()">
+          Save Active File to PC / USB
+        </button>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" style="flex:1;justify-content:center;" onclick="runFullScan()">Scan All</button>
+          <button class="btn btn-sm" style="flex:1;justify-content:center;" onclick="resetSampleProject()">Sample Repo</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center: Code Editor, Diff Viewer, Terminal -->
+    <main class="center-pane">
+      <div class="editor-bar">
+        <div class="editor-tabs">
+          <div class="active-tab">
+            <span id="currentFileName">src/App.jsx</span>
+            <span id="currentFileDirty" style="color:var(--amber);display:none;">●</span>
+          </div>
+          <span id="scanSummaryText" style="font-size:11px;color:var(--text-muted);"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-sm" onclick="toggleDiffPanel()">Diff Preview</button>
+          <button class="btn btn-sm btn-warn" onclick="autoFixCurrentFile()">Auto-Fix File</button>
+        </div>
+      </div>
+
+      <div class="editor-area">
+        <div id="lineNumbers" class="line-numbers">1</div>
+        <textarea id="codeEditor" class="code-editor" spellcheck="false" oninput="onEditorInput()" onscroll="syncScroll()"></textarea>
+      </div>
+
+      <!-- Before / After Diff Preview -->
+      <div id="diffBox" class="diff-box">
+        <div class="diff-header">
+          <span>BEFORE vs. AFTER DIFF PREVIEW (Saved Snapshot vs. Current Buffer)</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" onclick="revertCurrentFile()">Revert to Saved</button>
+            <button class="btn btn-sm" onclick="toggleDiffPanel()">Hide</button>
+          </div>
+        </div>
+        <div class="diff-grid">
+          <div id="diffBefore" class="diff-col before"></div>
+          <div id="diffAfter" class="diff-col after"></div>
+        </div>
+      </div>
+
+      <!-- Terminal Dock -->
+      <section class="terminal-dock">
+        <div class="term-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:11.5px;">TERMINAL / GIT & CLI INTERCEPTOR</strong>
+            <span style="font-size:11px;color:var(--text-muted);">Try: <code>git push origin main</code>, <code>npm run build</code>, <code>git merge feature/auth</code></span>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button class="btn btn-sm" onclick="runPresetCmd('git push origin main')">git push</button>
+            <button class="btn btn-sm" onclick="runPresetCmd('npm run build')">npm build</button>
+            <button class="btn btn-sm" onclick="clearTerminal()">Clear</button>
+          </div>
+        </div>
+        <div id="termOutput" class="term-output"></div>
+        <form class="term-input-row" onsubmit="handleTerminalSubmit(event)">
+          <span class="term-prompt">~/usb-project $</span>
+          <input id="termInput" class="term-input" type="text" placeholder="Type git / npm / node command or paste error log..." autocomplete="off" />
+          <button type="submit" class="btn btn-sm btn-primary">Run</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Right: Offline Co-Pilot Inspector -->
+    <aside class="copilot-pane">
+      <div class="copilot-tabs">
+        <button class="ctab active" data-tab="fixes" onclick="switchTab('fixes')">Fixes (<span id="fixCount">0</span>)</button>
+        <button class="ctab" data-tab="rules" onclick="switchTab('rules')">Custom Rules</button>
+        <button class="ctab" data-tab="vault" onclick="switchTab('vault')">CLI Vault</button>
+        <button class="ctab" data-tab="tools" onclick="switchTab('tools')">Dev Tools</button>
+        <button class="ctab" data-tab="log" onclick="switchTab('log')">Log (<span id="logCount">0</span>)</button>
+      </div>
+
+      <!-- Tab 1: Detected Errors & Instant Offline Fixes -->
+      <div id="tab-fixes" class="copilot-body">
+        <div class="card" style="background:rgba(56,189,248,0.06);border-color:rgba(56,189,248,0.28);">
+          <div class="card-title" style="margin-bottom:3px;">Instant Zero-Prompt Offline Engine</div>
+          <div class="desc" style="margin-bottom:0;">
+            Awtomatikong sinusuri ang code at terminal errors kahit walang internet. Pindutin ang <strong>Apply Fix</strong> para ma-patch agad ang code.
+          </div>
+        </div>
+        <div id="diagnosticsContainer"></div>
+      </div>
+
+      <!-- Tab 2: Custom Offline Error Rules Builder -->
+      <div id="tab-rules" class="copilot-body" style="display:none;">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px;">Add Custom Offline Error Rule</div>
+          <div class="field">
+            <label>Rule Title</label>
+            <input id="ruleTitle" class="input" placeholder="e.g. Fix missing semicolon in config" />
+          </div>
+          <div class="field">
+            <label>Match Pattern (Regex or Plain Text)</label>
+            <input id="rulePattern" class="input mono" placeholder="e.g. DEBUG_MODE=true|missing token" />
+          </div>
+          <div class="field">
+            <label>Search Regex in Code (Optional)</label>
+            <input id="ruleFind" class="input mono" placeholder="e.g. DEBUG_MODE=true" />
+          </div>
+          <div class="field">
+            <label>Replacement / Fix Code Snippet</label>
+            <textarea id="ruleReplace" class="textarea" placeholder="DEBUG_MODE=false"></textarea>
+          </div>
+          <div class="field">
+            <label>Explanation (Taglish / English)</label>
+            <input id="ruleExplain" class="input" placeholder="Iwasan iwanang naka-on ang DEBUG_MODE sa production build." />
+          </div>
+          <button class="btn btn-sm btn-primary" onclick="addCustomRule()">Save Custom Rule Offline</button>
+        </div>
+        <div id="customRulesList"></div>
+      </div>
+
+      <!-- Tab 3: Offline Git, CLI & Snippet Vault -->
+      <div id="tab-vault" class="copilot-body" style="display:none;">
+        <input id="vaultSearch" class="input" placeholder="Search Git, npm, port, docker commands..." oninput="renderVault()" />
+        <div id="vaultList"></div>
+      </div>
+
+      <!-- Tab 4: JSON, .env & Regex Offline Tools -->
+      <div id="tab-tools" class="copilot-body" style="display:none;">
+        <div class="card">
+          <div class="card-top">
+            <div class="card-title">JSON Validator & Formatter</div>
+            <span class="tag green">Offline</span>
+          </div>
+          <textarea id="jsonToolInput" class="textarea" placeholder='{"name":"usb-app","port":3000}'></textarea>
+          <div class="card-actions" style="margin-top:6px;">
+            <button class="btn btn-sm btn-primary" onclick="formatJsonTool()">Format JSON</button>
+            <button class="btn btn-sm" onclick="minifyJsonTool()">Minify</button>
+            <button class="btn btn-sm" onclick="copyText(document.getElementById('jsonToolInput').value)">Copy</button>
+          </div>
+          <div id="jsonToolStatus" class="desc" style="margin-top:6px;margin-bottom:0;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-top">
+            <div class="card-title">.env Config Checker</div>
+            <span class="tag amber">Linter</span>
+          </div>
+          <textarea id="envToolInput" class="textarea" placeholder="PORT=3000&#10;API_KEY=abc123&#10;BAD KEY=no_spaces_allowed"></textarea>
+          <div class="card-actions" style="margin-top:6px;">
+            <button class="btn btn-sm btn-primary" onclick="checkEnvTool()">Check .env</button>
+          </div>
+          <div id="envToolOutput" class="desc" style="margin-top:6px;margin-bottom:0;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-top">
+            <div class="card-title">Offline Regex Tester</div>
+            <span class="tag purple">Regex</span>
+          </div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <input id="regexPatternInput" class="input mono" placeholder="[A-Z0-9_]{8,}" />
+            <input id="regexFlagsInput" class="input mono" style="width:68px;" value="g" />
+          </div>
+          <textarea id="regexTestInput" class="textarea" style="min-height:56px;" placeholder="Paste test text here..."></textarea>
+          <button class="btn btn-sm btn-primary" style="margin-top:6px;" onclick="testRegexTool()">Test Matches</button>
+          <div id="regexResultOutput" class="desc" style="margin-top:6px;margin-bottom:0;"></div>
+        </div>
+      </div>
+
+      <!-- Tab 5: Offline Debug History Log -->
+      <div id="tab-log" class="copilot-body" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="sidebar-title">Resolved Errors & Actions</span>
+          <button class="btn btn-sm btn-danger" onclick="clearDebugLog()">Clear Log</button>
+        </div>
+        <div id="debugLogList"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Modal: Paste Error Log -->
+<div id="pasteLogModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>Paste Terminal / VSCode / Git Error Log</span>
+      <button class="btn btn-sm" onclick="closeModal('pasteLogModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-bottom:8px;">I-paste dito ang error galing sa VSCode terminal, Git CLI, o build output para ma-analyze at mabigyan ng fix kahit offline.</p>
+      <textarea id="pastedLogTextarea" class="textarea" style="min-height:140px;" placeholder="Example: ! [rejected] main -> main (fetch first)&#10;error: failed to push some refs to 'https://github.com/...'"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-sm" onclick="closeModal('pasteLogModal')">Cancel</button>
+      <button class="btn btn-sm btn-primary" onclick="analyzePastedLog()">Analyze & Suggest Fix</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: USB & 100% Offline Guide -->
+<div id="usbGuideModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>USB & 100% Offline Setup Guide</span>
+      <button class="btn btn-sm" onclick="closeModal('usbGuideModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <h4>1. Dalhin sa USB Flash Drive</h4>
+      <ul>
+        <li>I-click ang <strong>Download USB (.html)</strong> sa top bar para makuha ang <code>CodePilot-PH-USB-Offline.html</code>.</li>
+        <li>Ilagay ito sa root o folder ng iyong USB stick. Walang internet o external CDN na kailangan para gumana ang UI, rules, CLI vault, at dev tools.</li>
+      </ul>
+      <h4>2. Mag-load at Mag-save ng Project Files</h4>
+      <ul>
+        <li>Gamitin ang <strong>Folder</strong> (sa Chrome/Edge) o <strong>+Files</strong> para mag-load ng files mula sa USB o PC.</li>
+        <li>I-click ang <strong>Save Active File to PC / USB</strong> para ma-download/save ang na-patch na file.</li>
+      </ul>
+      <h4>3. Ilipat ang Custom Rules at Debug Log</h4>
+      <ul>
+        <li>I-click ang <strong>Backup .JSON</strong> para i-save ang iyong custom rules at debug log sa USB, at <strong>Restore .JSON</strong> sa ibang computer.</li>
+      </ul>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-sm btn-primary" onclick="closeModal('usbGuideModal')">Got it</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const STORAGE_KEY = 'codepilot_ph_usb_state_v1';
+
+const DEFAULT_FILES = {
+  'src/App.jsx': {
+    content: `import React, { useState } from 'react';
+
+export function ProfileCard({ user }) {
+  // Bug: Hook called conditionally inside if statement
+  if (!user) {
+    return <p>No user</p>;
+  }
+  const [likes, setLikes] = useState(0);
+
+  return (
+    <div className="card">
+      <h3>{user.name}</h3>
+      <button onClick={() => setLikes(likes + 1)}>Likes: {likes}</button>
+    </div>
+  );
+}
+`,
+    savedContent: null,
+    dirty: false,
+    handle: null
+  },
+  'src/api.js': {
+    content: `const GITHUB_TOKEN = "ghp_1234567890abcdefghijklmnopqrstuvwx";
+
+export async function fetchRepos(username) {
+  // Bug: missing await before fetch()
+  const res = fetch("https://api.github.com/users/" + username + "/repos");
+  const data = await res.json();
+  return data;
+}
+`,
+    savedContent: null,
+    dirty: false,
+    handle: null
+  },
+  'app/dashboard/page.jsx': {
+    content: `import { useState } from 'react';
+
+export default function DashboardPage() {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(c => c + 1)}>Count: {count}</button>;
+}
+`,
+    savedContent: null,
+    dirty: false,
+    handle: null
+  }
+};
+
+const BUILTIN_RULES = [
+  {
+    id: 'react-cond-hook',
+    title: 'React Hook Called Conditionally',
+    severity: 'red',
+    category: 'React',
+    explain: 'Ang useState/useEffect ay dapat laging nasa top-level ng component—hindi sa loob ng if/loop/early return.',
+    codeMatch: /if\s*\([^)]*\)\s*\{[^}]*use[A-Z]\w*\s*\(/,
+    fixCode: (code) => {
+      return code.replace(
+        /(\s*)if\s*\(([^)]+)\)\s*\{\s*return\s+([^;]+);\s*\}\s*const\s+\[([^\]]+)\]\s*=\s*useState\(([^)]*)\);/g,
+        '$1const [$4] = useState($5);
+$1if ($2) {
+$1  return $3;
+$1}'
+      );
+    },
+    previewFix: 'Ilipat ang useState(...) sa itaas bago ang conditional return.'
+  },
+  {
+    id: 'missing-await-fetch',
+    title: 'Missing await on fetch() Promise',
+    severity: 'amber',
+    category: 'Async/JS',
+    explain: 'Walang await ang fetch(), kaya Promise ang hawak ng res at mag-e-error ang res.json().',
+    codeMatch: /const\s+\w+\s*=\s*fetch\(/,
+    fixCode: (code) => code.replace(/=\s*fetch\(/g, '= await fetch('),
+    previewFix: 'const res = await fetch(...);'
+  },
+  {
+    id: 'hardcoded-gh-token',
+    title: 'Hardcoded GitHub Personal Access Token',
+    severity: 'red',
+    category: 'Security',
+    explain: 'Delikado i-commit ang ghp_ token direkta sa source code. Ilipat ito sa environment variable.',
+    codeMatch: /ghp_[A-Za-z0-9]{20,}/,
+    fixCode: (code) => code.replace(/["']ghp_[A-Za-z0-9]{20,}["']/g, 'process.env.GITHUB_TOKEN || ""'),
+    previewFix: 'Palitan ng process.env.GITHUB_TOKEN || ""'
+  },
+  {
+    id: 'nextjs-use-client',
+    title: 'Next.js Client Hook Without "use client"',
+    severity: 'amber',
+    category: 'Next.js',
+    explain: 'Gumagamit ng useState/onClick ang file pero walang "use client"; sa unang linya.',
+    codeMatch: /useState|onClick\s*=/,
+    codeCheckExtra: (code, filename) => filename.includes('app/') && !/['"]use client['"]/.test(code),
+    fixCode: (code) => `"use client";
+
+${code}`,
+    previewFix: 'Idagdag ang "use client"; sa pinakataas ng file.'
+  },
+  {
+    id: 'git-push-rejected',
+    title: 'Git Push Rejected (Non-Fast-Forward / Fetch First)',
+    severity: 'red',
+    category: 'Git CLI',
+    explain: 'May bagong commits sa remote branch. I-rebase muna ang local branch bago mag-push.',
+    logMatch: /rejected.*non-fast-forward|fetch first|failed to push some refs/i,
+    cliCommand: 'git pull --rebase origin main && git push origin main',
+    previewFix: 'git pull --rebase origin main && git push origin main'
+  },
+  {
+    id: 'eaddrinuse-port',
+    title: 'Port Already in Use (EADDRINUSE)',
+    severity: 'amber',
+    category: 'Node/CLI',
+    explain: 'Ginagamit pa ng ibang process ang port (karaniwan 3000). I-kill ang lumang process o palitan ang port.',
+    logMatch: /EADDRINUSE|address already in use/i,
+    cliCommand: 'npx kill-port 3000',
+    previewFix: 'npx kill-port 3000'
+  },
+  {
+    id: 'git-merge-conflict',
+    title: 'Git Merge Conflict Detected',
+    severity: 'red',
+    category: 'Git CLI',
+    explain: 'May nagbanggaang linya sa merge. Tingnan ang <<<<<<< HEAD markers at i-resolve.',
+    logMatch: /CONFLICT \(content\)|Automatic merge failed/i,
+    cliCommand: 'git status',
+    previewFix: 'git status  (then resolve conflict markers)'
+  }
+];
+
+const CLI_VAULT = [
+  { title: 'Undo Last Commit (Keep Changes)', cmd: 'git reset --soft HEAD~1', note: 'Ibabalik ang commit pero hindi mawawala ang edits mo.' },
+  { title: 'Stash Edits & Rebase Pull', cmd: 'git stash && git pull --rebase && git stash pop', note: 'Ligtas na paraan kapag may uncommitted changes at kailangan mag-pull.' },
+  { title: 'Check Branch & Uncommitted Files', cmd: 'git status -sb', note: 'Mabilis na status check ng current branch at modified files.' },
+  { title: 'Abort Broken Merge', cmd: 'git merge --abort', note: 'Ikansela ang merge kung gusto mong magsimula ulit.' },
+  { title: 'Kill Process on Port 3000', cmd: 'npx kill-port 3000', note: 'Ayusin ang EADDRINUSE error nang mabilis.' },
+  { title: 'Clean Node Cache & Reinstall', cmd: 'rm -rf node_modules package-lock.json && npm install', note: 'Kapag sira o corrupted ang dependencies.' }
+];
+
+let state = {
+  files: {},
+  activeFile: 'src/App.jsx',
+  customRules: [],
+  debugLog: [],
+  terminalLines: [],
+  lastLogError: ''
+};
+
+let currentFindings = [];
+
+function initApp() {
+  Object.keys(DEFAULT_FILES).forEach((k) => {
+    DEFAULT_FILES[k].savedContent = DEFAULT_FILES[k].content;
+  });
+
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      state.files = parsed.files && Object.keys(parsed.files).length ? parsed.files : structuredCloneDefaultFiles();
+      state.activeFile = state.files[parsed.activeFile] ? parsed.activeFile : Object.keys(state.files)[0];
+      state.customRules = Array.isArray(parsed.customRules) ? parsed.customRules : [];
+      state.debugLog = Array.isArray(parsed.debugLog) ? parsed.debugLog : [];
+      state.terminalLines = Array.isArray(parsed.terminalLines) && parsed.terminalLines.length ? parsed.terminalLines : defaultTerminalLines();
+      state.lastLogError = parsed.lastLogError || '';
+    } catch {
+      resetStateToDefault();
+    }
+  } else {
+    resetStateToDefault();
+  }
+
+  updateNetStatus();
+  window.addEventListener('online', updateNetStatus);
+  window.addEventListener('offline', updateNetStatus);
+
+  renderFileList();
+  loadFileIntoEditor(state.activeFile);
+  renderTerminal();
+  renderCustomRules();
+  renderVault();
+  renderDebugLog();
+  runFullScan();
+}
+
+function structuredCloneDefaultFiles() {
+  const copy = {};
+  for (const [k, v] of Object.entries(DEFAULT_FILES)) {
+    copy[k] = { content: v.content, savedContent: v.content, dirty: false };
+  }
+  return copy;
+}
+
+function defaultTerminalLines() {
+  return [
+    { type: 'info', text: 'CodePilot PH Offline Terminal ready. Type "help", "git push origin main", or "npm run build".' }
+  ];
+}
+
+function resetStateToDefault() {
+  state.files = structuredCloneDefaultFiles();
+  state.activeFile = 'src/App.jsx';
+  state.customRules = [];
+  state.debugLog = [];
+  state.terminalLines = defaultTerminalLines();
+  state.lastLogError = '';
+  persistState();
+}
+
+function resetSampleProject() {
+  state.files = structuredCloneDefaultFiles();
+  state.activeFile = 'src/App.jsx';
+  persistState();
+  renderFileList();
+  loadFileIntoEditor(state.activeFile);
+  runFullScan();
+  showToast('Sample project restored.');
+}
+
+function persistState() {
+  const safeFiles = {};
+  for (const [k, v] of Object.entries(state.files)) {
+    safeFiles[k] = {
+      content: v.content,
+      savedContent: v.savedContent ?? v.content,
+      dirty: !!v.dirty
+    };
+  }
+  const toSave = {
+    files: safeFiles,
+    activeFile: state.activeFile,
+    customRules: state.customRules,
+    debugLog: state.debugLog,
+    terminalLines: state.terminalLines.slice(-120),
+    lastLogError: state.lastLogError
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+  } catch (e) {
+    console.warn('Storage quota warning:', e);
+  }
+}
+
+function updateNetStatus() {
+  const pill = document.getElementById('netStatusPill');
+  if (navigator.onLine) {
+    pill.className = 'pill';
+    pill.innerHTML = '<span class="dot"></span>Online (Offline Engine Active)';
+  } else {
+    pill.className = 'pill offline';
+    pill.innerHTML = '<span class="dot"></span>100% Offline Mode';
+  }
+}
+
+/* File Management */
+function renderFileList() {
+  const list = document.getElementById('fileList');
+  list.innerHTML = '';
+  const names = Object.keys(state.files);
+  names.forEach((name) => {
+    const f = state.files[name];
+    const item = document.createElement('div');
+    item.className = 'file-item' + (name === state.activeFile ? ' active' : '');
+    item.onclick = () => selectFile(name);
+
+    const left = document.createElement('div');
+    left.className = 'file-left';
+    left.innerHTML = `<span>📄</span><span class="file-name">${escapeHtml(name)}</span>${f.dirty ? '<span class="dirty-dot" title="Unsaved changes"></span>' : ''}`;
+    item.appendChild(left);
+
+    const fileErrs = getFindingsForFile(name, f.content).length;
+    if (fileErrs > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'err-badge';
+      badge.textContent = fileErrs;
+      item.appendChild(badge);
+    }
+
+    list.appendChild(item);
+  });
+}
+
+function selectFile(name) {
+  if (!state.files[name]) return;
+  state.activeFile = name;
+  persistState();
+  renderFileList();
+  loadFileIntoEditor(name);
+  runFullScan();
+}
+
+function loadFileIntoEditor(name) {
+  const f = state.files[name];
+  if (!f) return;
+  document.getElementById('currentFileName').textContent = name;
+  document.getElementById('currentFileDirty').style.display = f.dirty ? 'inline' : 'none';
+  const ta = document.getElementById('codeEditor');
+  ta.value = f.content;
+  updateLineNumbers();
+  updateDiffView();
+}
+
+function onEditorInput() {
+  const ta = document.getElementById('codeEditor');
+  const f = state.files[state.activeFile];
+  if (!f) return;
+  f.content = ta.value;
+  f.dirty = f.content !== (f.savedContent ?? f.content);
+  document.getElementById('currentFileDirty').style.display = f.dirty ? 'inline' : 'none';
+  updateLineNumbers();
+  updateDiffView();
+  persistState();
+  runFullScan();
+}
+
+function updateLineNumbers() {
+  const ta = document.getElementById('codeEditor');
+  const lines = ta.value.split('
+').length;
+  let nums = '';
+  for (let i = 1; i <= lines; i++) nums += i + '
+';
+  document.getElementById('lineNumbers').textContent = nums;
+}
+
+function syncScroll() {
+  const ta = document.getElementById('codeEditor');
+  document.getElementById('lineNumbers').scrollTop = ta.scrollTop;
+}
+
+function createNewFile() {
+  const name = prompt('Enter new file path (e.g. src/utils.js):');
+  if (!name) return;
+  const clean = name.trim();
+  if (!clean) return;
+  if (state.files[clean]) {
+    showToast('File already exists.');
+    return;
+  }
+  state.files[clean] = { content: '// New offline file
+', savedContent: '// New offline file
+', dirty: false };
+  state.activeFile = clean;
+  persistState();
+  renderFileList();
+  loadFileIntoEditor(clean);
+  runFullScan();
+}
+
+async function openLocalFolder() {
+  if (window.showDirectoryPicker) {
+    try {
+      const dirHandle = await window.showDirectoryPicker();
+      let count = 0;
+      for await (const [entryName, handle] of dirHandle.entries()) {
+        if (handle.kind === 'file' && /\.(js|jsx|ts|tsx|json|css|html|py|env|md|sh)$/i.test(entryName)) {
+          const file = await handle.getFile();
+          const text = await file.text();
+          state.files[entryName] = { content: text, savedContent: text, dirty: false };
+          count++;
+        }
+      }
+      if (count > 0) {
+        state.activeFile = Object.keys(state.files)[0];
+        persistState();
+        renderFileList();
+        loadFileIntoEditor(state.activeFile);
+        runFullScan();
+        showToast(`Loaded ${count} files from folder.`);
+      } else {
+        showToast('No supported code files found in folder.');
+      }
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+  document.getElementById('multiFileInput').click();
+}
+
+async function handleFilesUpload(event) {
+  const files = Array.from(event.target.files || []);
+  if (!files.length) return;
+  for (const file of files) {
+    const text = await file.text();
+    const key = file.webkitRelativePath || file.name;
+    state.files[key] = { content: text, savedContent: text, dirty: false };
+  }
+  state.activeFile = files[0].webkitRelativePath || files[0].name;
+  persistState();
+  renderFileList();
+  loadFileIntoEditor(state.activeFile);
+  runFullScan();
+  showToast(`Loaded ${files.length} file(s).`);
+  event.target.value = '';
+}
+
+function saveCurrentFileToDisk() {
+  const f = state.files[state.activeFile];
+  if (!f) return;
+  const blob = new Blob([f.content], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = state.activeFile.split('/').pop() || 'code.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+
+  f.savedContent = f.content;
+  f.dirty = false;
+  document.getElementById('currentFileDirty').style.display = 'none';
+  persistState();
+  renderFileList();
+  updateDiffView();
+  showToast(`Saved ${a.download}`);
+}
+
+function revertCurrentFile() {
+  const f = state.files[state.activeFile];
+  if (!f) return;
+  f.content = f.savedContent ?? f.content;
+  f.dirty = false;
+  persistState();
+  loadFileIntoEditor(state.activeFile);
+  runFullScan();
+  showToast('Reverted to last saved version.');
+}
+
+function toggleDiffPanel() {
+  const box = document.getElementById('diffBox');
+  box.classList.toggle('open');
+  updateDiffView();
+}
+
+function updateDiffView() {
+  const f = state.files[state.activeFile];
+  if (!f) return;
+  document.getElementById('diffBefore').textContent = f.savedContent ?? '';
+  document.getElementById('diffAfter').textContent = f.content ?? '';
+}
+
+/* Offline Error Detection & Auto-Fix Engine */
+function getFindingsForFile(filename, content) {
+  const findings = [];
+  BUILTIN_RULES.forEach((rule) => {
+    if (!rule.codeMatch) return;
+    const matchesPattern = rule.codeMatch.test(content);
+    const matchesExtra = rule.codeCheckExtra ? rule.codeCheckExtra(content, filename) : true;
+    if (matchesPattern && matchesExtra) {
+      findings.push({
+        id: rule.id,
+        title: rule.title,
+        severity: rule.severity,
+        category: rule.category,
+        file: filename,
+        explain: rule.explain,
+        previewFix: rule.previewFix,
+        apply: () => {
+          state.files[filename].content = rule.fixCode(state.files[filename].content);
+          state.files[filename].dirty = true;
+        }
+      });
+    }
+  });
+
+  state.customRules.forEach((cr) => {
+    if (!cr.findRegex) return;
+    try {
+      const re = new RegExp(cr.findRegex, 'g');
+      if (re.test(content)) {
+        findings.push({
+          id: 'custom-' + cr.id,
+          title: cr.title,
+          severity: 'purple',
+          category: 'Custom Rule',
+          file: filename,
+          explain: cr.explain || 'Matched your custom offline rule.',
+          previewFix: cr.replaceText,
+          apply: () => {
+            const r = new RegExp(cr.findRegex, 'g');
+            state.files[filename].content = state.files[filename].content.replace(r, cr.replaceText);
+            state.files[filename].dirty = true;
+          }
+        });
+      }
+    } catch {}
+  });
+
+  return findings;
+}
+
+function getFindingsFromLog(logText) {
+  const findings = [];
+  if (!logText) return findings;
+
+  BUILTIN_RULES.forEach((rule) => {
+    if (rule.logMatch && rule.logMatch.test(logText)) {
+      findings.push({
+        id: 'log-' + rule.id,
+        title: rule.title,
+        severity: rule.severity,
+        category: rule.category,
+        file: 'Terminal / CLI Log',
+        explain: rule.explain,
+        cliCommand: rule.cliCommand,
+        previewFix: rule.previewFix
+      });
+    }
+  });
+
+  state.customRules.forEach((cr) => {
+    if (!cr.pattern) return;
+    try {
+      const re = new RegExp(cr.pattern, 'i');
+      if (re.test(logText)) {
+        findings.push({
+          id: 'log-custom-' + cr.id,
+          title: cr.title,
+          severity: 'purple',
+          category: 'Custom Log Rule',
+          file: 'Terminal / CLI Log',
+          explain: cr.explain || 'Matched custom error pattern.',
+          cliCommand: cr.replaceText,
+          previewFix: cr.replaceText
+        });
+      }
+    } catch {}
+  });
+
+  if (!findings.length) {
+    findings.push({
+      id: 'generic-log',
+      title: 'Error Log Captured Offline',
+      severity: 'amber',
+      category: 'Diagnostic',
+      file: 'Terminal / CLI Log',
+      explain: 'Walang exact built-in rule na tumugma sa log na ito. Pwede kang gumawa ng Custom Rule sa tab na "Custom Rules" o i-check ang line number sa stack trace.',
+      previewFix: logText.split('
+').slice(0, 3).join('
+')
+    });
+  }
+  return findings;
+}
+
+function runFullScan() {
+  const allCodeFindings = [];
+  Object.entries(state.files).forEach(([fname, fobj]) => {
+    allCodeFindings.push(...getFindingsForFile(fname, fobj.content));
+  });
+  const logFindings = state.lastLogError ? getFindingsFromLog(state.lastLogError) : [];
+  currentFindings = [...allCodeFindings, ...logFindings];
+
+  document.getElementById('fixCount').textContent = currentFindings.length;
+  const activeErrs = getFindingsForFile(state.activeFile, state.files[state.activeFile]?.content || '').length;
+  document.getElementById('scanSummaryText').textContent =
+    activeErrs ? `${activeErrs} issue(s) detected in ${state.activeFile}` : `No offline code issues in ${state.activeFile}`;
+
+  renderFindings();
+  renderFileList();
+}
+
+function renderFindings() {
+  const container = document.getElementById('diagnosticsContainer');
+  container.innerHTML = '';
+
+  if (!currentFindings.length) {
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-top">
+          <div class="card-title">All Clear</div>
+          <span class="tag green">0 Issues</span>
+        </div>
+        <div class="desc" style="margin-bottom:0;">Walang nakitang error sa project files o terminal log.</div>
+      </div>`;
+    return;
+  }
+
+  currentFindings.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="card-title">${escapeHtml(item.title)}</div>
+        <span class="tag ${item.severity || ''}">${escapeHtml(item.category)}</span>
+      </div>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:5px;">Target: <code>${escapeHtml(item.file)}</code></div>
+      <div class="desc">${escapeHtml(item.explain)}</div>
+      <div class="code-box">${escapeHtml(item.previewFix || '')}</div>
+      <div class="card-actions" id="actions-${idx}"></div>
+    `;
+    container.appendChild(card);
+
+    const actions = card.querySelector(`#actions-${idx}`);
+    if (typeof item.apply === 'function') {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-sm btn-success';
+      btn.textContent = 'Apply Code Fix';
+      btn.onclick = () => applyFindingFix(item);
+      actions.appendChild(btn);
+    }
+    if (item.cliCommand) {
+      const runBtn = document.createElement('button');
+      runBtn.className = 'btn btn-sm btn-primary';
+      runBtn.textContent = 'Run Fix Command';
+      runBtn.onclick = () => runPresetCmd(item.cliCommand);
+      actions.appendChild(runBtn);
+    }
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'btn btn-sm';
+    copyBtn.textContent = 'Copy Fix';
+    copyBtn.onclick = () => copyText(item.cliCommand || item.previewFix || '');
+    actions.appendChild(copyBtn);
+  });
+}
+
+function applyFindingFix(item) {
+  item.apply();
+  if (state.activeFile === item.file) {
+    loadFileIntoEditor(state.activeFile);
+  }
+  addDebugLogEntry(item.title, `Applied fix in ${item.file}: ${item.previewFix}`);
+  persistState();
+  runFullScan();
+  showToast(`Applied fix: ${item.title}`);
+}
+
+function autoFixCurrentFile() {
+  const fname = state.activeFile;
+  const f = state.files[fname];
+  if (!f) return;
+  const fileFindings = getFindingsForFile(fname, f.content);
+  if (!fileFindings.length) {
+    showToast('No auto-fixable issues found in this file.');
+    return;
+  }
+  fileFindings.forEach((item) => item.apply());
+  loadFileIntoEditor(fname);
+  addDebugLogEntry(`Auto-Fixed ${fname}`, `${fileFindings.length} rule(s) applied.`);
+  persistState();
+  runFullScan();
+  showToast(`Applied ${fileFindings.length} fix(es) to ${fname}`);
+}
+
+/* Terminal & CLI Simulator */
+function renderTerminal() {
+  const out = document.getElementById('termOutput');
+  out.innerHTML = '';
+  state.terminalLines.forEach((line) => {
+    const div = document.createElement('div');
+    div.className = 'term-line ' + (
+      line.type === 'cmd' ? 'term-cmd' :
+      line.type === 'err' ? 'term-err' :
+      line.type === 'ok' ? 'term-ok' : 'term-info'
+    );
+    div.textContent = line.text;
+    out.appendChild(div);
+  });
+  out.scrollTop = out.scrollHeight;
+}
+
+function appendTermLine(type, text) {
+  state.terminalLines.push({ type, text });
+  renderTerminal();
+  persistState();
+}
+
+function clearTerminal() {
+  state.terminalLines = [];
+  renderTerminal();
+  persistState();
+}
+
+function runPresetCmd(cmd) {
+  document.getElementById('termInput').value = cmd;
+  executeCommand(cmd);
+}
+
+function handleTerminalSubmit(e) {
+  e.preventDefault();
+  const inp = document.getElementById('termInput');
+  const cmd = inp.value.trim();
+  if (!cmd) return;
+  inp.value = '';
+  executeCommand(cmd);
+}
+
+function executeCommand(cmd) {
+  appendTermLine('cmd', `~/usb-project $ ${cmd}`);
+
+  if (cmd === 'help') {
+    appendTermLine('info', 'Commands: git status, git push origin main, git pull --rebase origin main, npm run build, npx kill-port 3000, scan');
+    return;
+  }
+  if (cmd === 'scan') {
+    runFullScan();
+    appendTermLine('ok', `Scanned ${Object.keys(state.files).length} files. Found ${currentFindings.length} issue(s).`);
+    return;
+  }
+  if (/git push/i.test(cmd) && !/rebase|force/i.test(cmd)) {
+    const errMsg = '! [rejected] main -> main (fetch first)
+hint: Updates were rejected because the remote contains work that you do not have locally.';
+    appendTermLine('err', errMsg);
+    state.lastLogError = errMsg;
+    switchTab('fixes');
+    runFullScan();
+    return;
+  }
+  if (/git pull --rebase/i.test(cmd)) {
+    appendTermLine('ok', 'Successfully rebased and updated refs/heads/main. Ready to push!');
+    state.lastLogError = '';
+    runFullScan();
+    return;
+  }
+  if (/kill-port/i.test(cmd)) {
+    appendTermLine('ok', 'Process on port 3000 terminated. Port is now free.');
+    state.lastLogError = '';
+    runFullScan();
+    return;
+  }
+  if (/npm run build/i.test(cmd)) {
+    const codeErrs = [];
+    Object.entries(state.files).forEach(([fn, fo]) => {
+      codeErrs.push(...getFindingsForFile(fn, fo.content));
+    });
+    if (codeErrs.length) {
+      const errText = `Build failed with ${codeErrs.length} offline issue(s):
+` + codeErrs.map(x => ` - [${x.file}] ${x.title}`).join('
+');
+      appendTermLine('err', errText);
+      state.lastLogError = errText;
+      switchTab('fixes');
+      runFullScan();
+    } else {
+      appendTermLine('ok', '✓ Offline build check passed with 0 detected issues.');
+    }
+    return;
+  }
+  if (/git status/i.test(cmd)) {
+    const dirty = Object.entries(state.files).filter(([, v]) => v.dirty).map(([k]) => k);
+    appendTermLine('info', `On branch main
+Modified files: ${dirty.length ? dirty.join(', ') : 'none'}`);
+    return;
+  }
+
+  appendTermLine('info', `Executed "${cmd}" in offline sandbox.`);
+}
+
+/* Paste Log Modal */
+function analyzePastedLog() {
+  const txt = document.getElementById('pastedLogTextarea').value.trim();
+  if (!txt) return;
+  appendTermLine('err', txt);
+  state.lastLogError = txt;
+  closeModal('pasteLogModal');
+  document.getElementById('pastedLogTextarea').value = '';
+  switchTab('fixes');
+  runFullScan();
+  showToast('Error log analyzed offline.');
+}
+
+/* Custom Rules */
+function addCustomRule() {
+  const title = document.getElementById('ruleTitle').value.trim();
+  const pattern = document.getElementById('rulePattern').value.trim();
+  const findRegex = document.getElementById('ruleFind').value.trim();
+  const replaceText = document.getElementById('ruleReplace').value;
+  const explain = document.getElementById('ruleExplain').value.trim();
+
+  if (!title || (!pattern && !findRegex)) {
+    showToast('Please enter at least a Rule Title and Pattern or Find Regex.');
+    return;
+  }
+
+  state.customRules.unshift({
+    id: Date.now().toString(36),
+    title,
+    pattern,
+    findRegex,
+    replaceText,
+    explain
+  });
+
+  document.getElementById('ruleTitle').value = '';
+  document.getElementById('rulePattern').value = '';
+  document.getElementById('ruleFind').value = '';
+  document.getElementById('ruleReplace').value = '';
+  document.getElementById('ruleExplain').value = '';
+
+  persistState();
+  renderCustomRules();
+  runFullScan();
+  showToast('Custom offline rule saved.');
+}
+
+function deleteCustomRule(id) {
+  state.customRules = state.customRules.filter((r) => r.id !== id);
+  persistState();
+  renderCustomRules();
+  runFullScan();
+}
+
+function renderCustomRules() {
+  const el = document.getElementById('customRulesList');
+  el.innerHTML = '';
+  if (!state.customRules.length) {
+    el.innerHTML = '<div class="desc">Wala pang custom rules. Gumawa sa taas para ma-save sa USB/browser storage.</div>';
+    return;
+  }
+  state.customRules.forEach((r) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="card-title">${escapeHtml(r.title)}</div>
+        <button class="btn btn-sm btn-danger" onclick="deleteCustomRule('${r.id}')">Delete</button>
+      </div>
+      <div class="desc">${escapeHtml(r.explain || '')}</div>
+      ${r.findRegex ? `<div class="code-box">Find: ${escapeHtml(r.findRegex)}
+Fix:  ${escapeHtml(r.replaceText)}</div>` : ''}
+    `;
+    el.appendChild(card);
+  });
+}
+
+/* CLI Vault */
+function renderVault() {
+  const q = (document.getElementById('vaultSearch').value || '').toLowerCase().trim();
+  const el = document.getElementById('vaultList');
+  el.innerHTML = '';
+  CLI_VAULT.filter((v) => !q || v.title.toLowerCase().includes(q) || v.cmd.toLowerCase().includes(q) || v.note.toLowerCase().includes(q))
+    .forEach((v) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-title" style="margin-bottom:4px;">${escapeHtml(v.title)}</div>
+        <div class="desc">${escapeHtml(v.note)}</div>
+        <div class="code-box">${escapeHtml(v.cmd)}</div>
+        <div class="card-actions">
+          <button class="btn btn-sm btn-primary" onclick="runPresetCmd(${JSON.stringify(v.cmd)})">Run in Terminal</button>
+          <button class="btn btn-sm" onclick="copyText(${JSON.stringify(v.cmd)})">Copy</button>
+        </div>
+      `;
+      el.appendChild(card);
+    });
+}
+
+/* Dev Tools: JSON, .env, Regex */
+function formatJsonTool() {
+  const ta = document.getElementById('jsonToolInput');
+  const st = document.getElementById('jsonToolStatus');
+  try {
+    const parsed = JSON.parse(ta.value);
+    ta.value = JSON.stringify(parsed, null, 2);
+    st.style.color = '#86efac';
+    st.textContent = '✓ Valid JSON formatted.';
+  } catch (e) {
+    st.style.color = '#fca5a5';
+    st.textContent = 'Invalid JSON: ' + e.message;
+  }
+}
+
+function minifyJsonTool() {
+  const ta = document.getElementById('jsonToolInput');
+  const st = document.getElementById('jsonToolStatus');
+  try {
+    const parsed = JSON.parse(ta.value);
+    ta.value = JSON.stringify(parsed);
+    st.style.color = '#86efac';
+    st.textContent = '✓ Minified JSON.';
+  } catch (e) {
+    st.style.color = '#fca5a5';
+    st.textContent = 'Invalid JSON: ' + e.message;
+  }
+}
+
+function checkEnvTool() {
+  const lines = document.getElementById('envToolInput').value.split('
+');
+  const out = document.getElementById('envToolOutput');
+  const issues = [];
+  let count = 0;
+
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) return;
+    count++;
+    const eq = line.indexOf('=');
+    if (eq === -1) {
+      issues.push(`Line ${idx + 1}: Missing "=" separator.`);
+      return;
+    }
+    const key = line.slice(0, eq);
+    if (!/^[A-Z0-9_]+$/.test(key)) {
+      issues.push(`Line ${idx + 1}: Key "${key}" should use UPPER_SNAKE_CASE without spaces.`);
+    }
+  });
+
+  if (!issues.length) {
+    out.style.color = '#86efac';
+    out.textContent = `✓ Checked ${count} env entry(ies). No syntax issues found.`;
+  } else {
+    out.style.color = '#fcd34d';
+    out.textContent = issues.join(' | ');
+  }
+}
+
+function testRegexTool() {
+  const pat = document.getElementById('regexPatternInput').value;
+  const flags = document.getElementById('regexFlagsInput').value || 'g';
+  const txt = document.getElementById('regexTestInput').value;
+  const out = document.getElementById('regexResultOutput');
+  try {
+    const safeFlags = flags.includes('g') ? flags : flags + 'g';
+    const re = new RegExp(pat, safeFlags);
+    const matches = [...txt.matchAll(re)].map((m) => m[0]);
+    out.style.color = '#7dd3fc';
+    out.textContent = matches.length ? `Matches (${matches.length}): ${matches.join(', ')}` : 'No matches found.';
+  } catch (e) {
+    out.style.color = '#fca5a5';
+    out.textContent = 'Regex error: ' + e.message;
+  }
+}
+
+/* Debug Log */
+function addDebugLogEntry(title, detail) {
+  state.debugLog.unshift({
+    time: new Date().toLocaleTimeString(),
+    title,
+    detail
+  });
+  state.debugLog = state.debugLog.slice(0, 80);
+  renderDebugLog();
+}
+
+function clearDebugLog() {
+  state.debugLog = [];
+  persistState();
+  renderDebugLog();
+}
+
+function renderDebugLog() {
+  document.getElementById('logCount').textContent = state.debugLog.length;
+  const el = document.getElementById('debugLogList');
+  el.innerHTML = '';
+  if (!state.debugLog.length) {
+    el.innerHTML = '<div class="desc">Wala pang naka-log na fix. Kapag nag-apply ka ng fix, lalabas dito.</div>';
+    return;
+  }
+  state.debugLog.forEach((entry) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="card-title">${escapeHtml(entry.title)}</div>
+        <span class="tag">${escapeHtml(entry.time)}</span>
+      </div>
+      <div class="desc" style="margin-bottom:0;">${escapeHtml(entry.detail)}</div>
+    `;
+    el.appendChild(card);
+  });
+}
+
+/* Backup / Restore / Portable USB Download */
+function exportBackupJson() {
+  const payload = {
+    app: 'CodePilot PH USB Offline',
+    exportedAt: new Date().toISOString(),
+    files: state.files,
+    customRules: state.customRules,
+    debugLog: state.debugLog
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'CodePilot-PH-USB-Backup.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Exported CodePilot-PH-USB-Backup.json');
+}
+
+async function importBackupJson(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (parsed.files && typeof parsed.files === 'object') {
+      state.files = parsed.files;
+      state.activeFile = Object.keys(state.files)[0] || 'src/App.jsx';
+    }
+    if (Array.isArray(parsed.customRules)) state.customRules = parsed.customRules;
+    if (Array.isArray(parsed.debugLog)) state.debugLog = parsed.debugLog;
+    persistState();
+    renderFileList();
+    loadFileIntoEditor(state.activeFile);
+    renderCustomRules();
+    renderDebugLog();
+    runFullScan();
+    showToast('Backup restored successfully.');
+  } catch {
+    showToast('Invalid backup JSON file.');
+  }
+  event.target.value = '';
+}
+
+function downloadPortableSelf() {
+  const fullHtml = '<!DOCTYPE html>
+' + document.documentElement.outerHTML;
+  const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'CodePilot-PH-USB-Offline.html';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Downloaded CodePilot-PH-USB-Offline.html');
+}
+
+/* Tabs, Modals, Helpers */
+function switchTab(tabName) {
+  document.querySelectorAll('.ctab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tabName);
+  });
+  ['fixes', 'rules', 'vault', 'tools', 'log'].forEach((t) => {
+    const pane = document.getElementById('tab-' + t);
+    if (pane) pane.style.display = t === tabName ? 'flex' : 'none';
+  });
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+function copyText(text) {
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard.'));
+  } else {
+    const tmp = document.createElement('textarea');
+    tmp.value = text;
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    document.body.removeChild(tmp);
+    showToast('Copied to clipboard.');
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+initApp();
+</script>
+</body>
+</html>
